@@ -1,0 +1,898 @@
+# MFBot – Complete Developer Handoff (Version 1 Demo)
+
+# Project Overview
+
+This project extends the existing **mfdata** repository.
+
+The original repository is primarily a data engineering and analytics project. It downloads mutual fund NAV data, benchmark data, computes returns, computes fund performance statistics and finally assigns fund ratings.
+
+The goal of this project (MFBot) is NOT to rewrite the existing project.
+
+Instead, the goal is to build an intelligent recommendation layer on top of the analytics that already exist.
+
+Eventually the project should become an AI assistant capable of answering questions such as
+
+• Which are the best Large Cap funds?
+• Compare Fund A vs Fund B
+• Why is this fund recommended?
+• Which funds have the best risk adjusted returns?
+• Explain this fund in simple English.
+
+The recommendation engine should use the existing analytics and ratings instead of recomputing them.
+
+------------------------------------------------------------
+
+# Existing mfdata Pipeline
+
+Current pipeline is
+
+NAV History
+        │
+        ▼
+Daily Returns
+        │
+        ▼
+Fund Performance
+        │
+        ▼
+Fund Ratings
+
+The following tables already exist in SQLite.
+
+schemes
+
+Contains
+
+- Scheme Code
+- Scheme Name
+- AMC
+- Category
+- Benchmark
+- Fund Manager
+- etc.
+
+------------------------------------------------------------
+
+nav_history
+
+Historical NAV
+
+------------------------------------------------------------
+
+mf_daily_returns
+
+Daily fund returns
+
+------------------------------------------------------------
+
+benchmark_daily_returns
+
+Daily benchmark returns
+
+------------------------------------------------------------
+
+fund_performance
+
+Contains
+
+beta
+
+annual alpha
+
+t-stat alpha
+
+annual excess return
+
+annual excess volatility
+
+tracking error
+
+information ratio
+
+------------------------------------------------------------
+
+fund_ratings
+
+Contains
+
+IR percentile
+
+t-stat percentile
+
+average percentile
+
+rating (0-5)
+
+peer count
+
+------------------------------------------------------------
+
+# Important Discovery
+
+After reading build_fund_ratings.py we discovered that the original project already computes manager quality.
+
+For active funds
+
+Information Ratio Percentile
+
++
+
+Alpha t-stat Percentile
+
+↓
+
+Average Percentile
+
+↓
+
+★★★★★ Rating
+
+For index funds
+
+Tracking Error
+
+↓
+
+★★★★★ Rating
+
+Therefore
+
+Manager skill should NOT be recomputed.
+
+The recommendation engine should reuse this existing rating.
+
+------------------------------------------------------------
+
+# Work Completed
+
+## 1. Analytics Pipeline
+
+A completely new analytics pipeline has been implemented.
+
+Script
+
+build_fund_analytics.py
+
+Table
+
+fund_analytics
+
+Currently computes
+
+annual_return
+
+annual_volatility
+
+max_drawdown
+
+sharpe_ratio
+
+sortino_ratio
+
+calmar_ratio
+
+The calculations are working.
+
+------------------------------------------------------------
+
+Annual Return
+
+Uses CAGR/annualised return.
+
+------------------------------------------------------------
+
+Annual Volatility
+
+Uses standard deviation of daily returns.
+
+------------------------------------------------------------
+
+Maximum Drawdown
+
+Calculated from cumulative return curve.
+
+------------------------------------------------------------
+
+Sharpe Ratio
+
+Uses annual return and annual volatility.
+
+------------------------------------------------------------
+
+Sortino Ratio
+
+Uses downside deviation.
+
+------------------------------------------------------------
+
+Calmar Ratio
+
+Uses maximum drawdown.
+
+------------------------------------------------------------
+
+Everything has already been tested.
+
+------------------------------------------------------------
+
+## 2. Rolling Returns
+
+New script
+
+build_rolling_returns.py
+
+Creates
+
+fund_rolling_returns
+
+Fields
+
+rolling_period
+
+average_return
+
+median_return
+
+best_return
+
+worst_return
+
+standard_deviation
+
+positive_ratio
+
+observations
+
+updated_at
+
+------------------------------------------------------------
+
+Current Demo Dataset
+
+Only contains roughly
+
+2024 Jan
+
+↓
+
+2024 Mar
+
+Therefore
+
+Production windows
+
+1Y
+
+3Y
+
+5Y
+
+cannot be tested.
+
+Temporary windows were reduced.
+
+Once production NAV history is available these windows should be restored.
+
+------------------------------------------------------------
+
+## 3. FundProfile
+
+The project now exposes a single FundProfile model.
+
+This model aggregates information from multiple tables.
+
+It includes
+
+Basic Information
+
+scheme name
+
+AMC
+
+category
+
+benchmark
+
+secondary benchmark
+
+fund manager
+
+launch date
+
+------------------------------------------------------------
+
+Characteristics
+
+expense ratio
+
+minimum investment
+
+exit load
+
+------------------------------------------------------------
+
+Analytics
+
+annual return
+
+volatility
+
+maximum drawdown
+
+Sharpe
+
+Sortino
+
+Calmar
+
+------------------------------------------------------------
+
+Performance
+
+beta
+
+annual alpha
+
+annual excess return
+
+tracking error
+
+information ratio
+
+------------------------------------------------------------
+
+Rating
+
+rating
+
+rating category
+
+peer count
+
+------------------------------------------------------------
+
+## 4. Repository Layer
+
+Repositories already exist.
+
+Examples
+
+FundProfileRepository
+
+PerformanceRepository
+
+AnalyticsRepository
+
+RatingRepository
+
+The goal is to reuse these repositories instead of creating unnecessary ones.
+
+------------------------------------------------------------
+
+## 5. Recommendation Models
+
+Created
+
+agent/recommendation/models.py
+
+Contains
+
+FundEvaluation
+
+Fields
+
+scheme_code
+
+manager_skill
+
+portfolio_quality
+
+cost_efficiency
+
+consistency
+
+overall
+
+explanation
+
+------------------------------------------------------------
+
+## 6. Rule Engine
+
+An initial RuleEngine exists.
+
+Initially we used hardcoded thresholds.
+
+Example
+
+Sharpe > 1
+
+Expense < 1%
+
+Sortino > 1
+
+Drawdown < 10%
+
+This worked technically.
+
+However
+
+After analysing the project architecture we concluded this approach is fundamentally incorrect.
+
+------------------------------------------------------------
+
+## Why Fixed Thresholds Are Wrong
+
+Large Cap
+
+Mid Cap
+
+Small Cap
+
+Debt
+
+Hybrid
+
+all have completely different distributions.
+
+A Sharpe Ratio of 1.1 may be excellent in one category and poor in another.
+
+Therefore
+
+Absolute thresholds should not be used.
+
+------------------------------------------------------------
+
+# Final Recommendation Philosophy
+
+Everything should become category relative.
+
+Instead of
+
+Sharpe > 1
+
+we should compute
+
+Sharpe percentile
+
+within
+
+Large Cap
+
+Likewise
+
+Sortino percentile
+
+Calmar percentile
+
+Maximum Drawdown percentile
+
+Expense Ratio percentile
+
+Annual Return percentile
+
+Volatility percentile
+
+------------------------------------------------------------
+
+Then recommendation becomes
+
+★★★★★ Manager Skill
+
+(from original project)
+
++
+
+Portfolio Quality Score
+
++
+
+Risk Score
+
++
+
+Cost Score
+
+↓
+
+Overall Recommendation
+
+------------------------------------------------------------
+
+# Current Evaluator
+
+Evaluator works.
+
+Example output
+
+Manager Skill
+
+Weak
+
+Portfolio
+
+Average
+
+Consistency
+
+Average
+
+Overall
+
+Needs Review
+
+Technically correct
+
+But recommendation quality is poor because the engine still uses fixed thresholds.
+
+------------------------------------------------------------
+
+# Architecture Decision
+
+Original idea
+
+Runtime calculates percentiles.
+
+Rejected.
+
+Reason
+
+Every API request would scan every fund.
+
+Complexity
+
+O(N)
+
+Production performance would be poor.
+
+------------------------------------------------------------
+
+Preferred Architecture
+
+Batch computation
+
+↓
+
+Store results
+
+↓
+
+Fast API lookup
+
+------------------------------------------------------------
+
+Initially
+
+New table
+
+fund_percentiles
+
+was proposed.
+
+Later
+
+We considered extending fund_analytics.
+
+This decision is still open.
+
+Either is acceptable.
+
+The important point is
+
+Percentiles should be precomputed
+
+NOT calculated on every API request.
+
+------------------------------------------------------------
+
+# Remaining Work
+
+## Step 1
+
+Percentile Computation
+
+Need category-wise percentile for
+
+annual return
+
+annual volatility
+
+drawdown
+
+Sharpe
+
+Sortino
+
+Calmar
+
+annual alpha
+
+tracking error
+
+information ratio
+
+expense ratio
+
+------------------------------------------------------------
+
+## Step 2
+
+Recommendation Engine
+
+Replace RuleEngine.
+
+No fixed thresholds.
+
+Instead
+
+Portfolio Score
+
+=
+
+Mean of
+
+Sharpe percentile
+
+Sortino percentile
+
+Calmar percentile
+
+Annual Return percentile
+
+------------------------------------------------------------
+
+Risk Score
+
+=
+
+Mean of
+
+Drawdown percentile
+
+Volatility percentile
+
+------------------------------------------------------------
+
+Manager Score
+
+=
+
+Existing Rating
+
+converted to %
+
+------------------------------------------------------------
+
+Cost Score
+
+=
+
+Expense percentile
+
+------------------------------------------------------------
+
+Overall Score
+
+Weighted combination.
+
+------------------------------------------------------------
+
+Return
+
+Highly Recommended
+
+Recommended
+
+Consider
+
+Needs Review
+
+------------------------------------------------------------
+
+## Step 3
+
+Comparison Engine
+
+Input
+
+Fund A
+
+Fund B
+
+Compare
+
+Annual Return
+
+Volatility
+
+Sharpe
+
+Sortino
+
+Calmar
+
+Drawdown
+
+Expense
+
+Rating
+
+Manager Skill
+
+Output
+
+Winner
+
+Advantages
+
+Natural language summary
+
+------------------------------------------------------------
+
+## Step 4
+
+LLM Context Builder
+
+The LLM should never perform calculations.
+
+Instead
+
+Backend should generate structured JSON.
+
+Example
+
+{
+
+fund:
+
+{
+
+name
+
+category
+
+rating
+
+portfolio_score
+
+risk_score
+
+cost_score
+
+manager_score
+
+},
+
+peer_rank
+
+peer_count
+
+}
+
+The LLM simply converts this into English.
+
+------------------------------------------------------------
+
+## Step 5
+
+FastAPI
+
+Endpoints
+
+GET /fund/{scheme_code}
+
+Returns enriched fund profile.
+
+------------------------------------------------------------
+
+GET /recommendations
+
+Parameters
+
+category
+
+limit
+
+Returns top recommended funds.
+
+------------------------------------------------------------
+
+POST /compare
+
+Input
+
+two scheme codes
+
+Returns comparison.
+
+------------------------------------------------------------
+
+# Development Principles
+
+DO NOT rewrite the existing mfdata pipeline.
+
+DO NOT duplicate rating calculations.
+
+Reuse existing repositories.
+
+Keep analytics computation separate from API.
+
+Use SQLite as the source of truth.
+
+Recommendation logic should be data driven.
+
+Avoid hardcoded financial thresholds.
+
+Keep code modular.
+
+Use proper typing.
+
+Keep functions small.
+
+Write production quality Python.
+
+------------------------------------------------------------
+
+# Current Status
+
+Completed
+
+✓ Analytics pipeline
+
+✓ Rolling returns
+
+✓ Extended FundProfile
+
+✓ Repository integration
+
+✓ Recommendation models
+
+✓ Initial evaluator
+
+✓ Initial rule engine
+
+✓ GitHub migration
+
+Remaining
+
+□ Category percentile computation
+
+□ Final recommendation engine
+
+□ Comparison engine
+
+□ LLM context builder
+
+□ FastAPI endpoints
+
+□ Chatbot integration
+
+------------------------------------------------------------
+
+# Version 1 Demo Goal
+
+The backend should support
+
+1. Rich fund profile
+
+2. Top recommendations by category
+
+3. Fund comparison
+
+4. LLM-ready structured explanation
+
+5. FastAPI endpoints
+
+The focus is on building a clean, extensible backend. The UI and chatbot can be added on top of these APIs later.
+
+You are continuing development of this repository.
+
+Before creating any new files, inspect the existing project structure and reuse existing models, repositories, utilities, and database tables wherever possible.
+
+Do not create duplicate repositories or duplicate analytics that already exist.
+
+Maintain production-quality code with type hints, modular design, and minimal architectural changes.
+
+If an implementation decision is ambiguous, prefer extending the existing codebase over introducing new abstractions.
+
+The goal is to produce a working Version 1 demo with clean, maintainable code rather than an over-engineered solution.
