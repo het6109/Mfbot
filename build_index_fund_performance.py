@@ -216,6 +216,21 @@ def main() -> None:
     )
     merged["excess"] = merged["daily_return"] - merged["bm_return"]
 
+    print(f"\nMerged rows : {len(merged):,}")
+
+    print(
+        f"Schemes after merge : "
+        f"{merged['scheme_code'].nunique()}"
+    )
+
+    counts = merged.groupby("scheme_code").size()
+
+    print("\nMerged observations per scheme")
+    print(counts.describe())
+
+    print("\nTop 10 schemes by merged observations")
+    print(counts.sort_values(ascending=False).head(10))
+
     # ── Compute per-scheme metrics ────────────────────────────────────────────
     print("Computing tracking metrics …")
     t0 = time.time()

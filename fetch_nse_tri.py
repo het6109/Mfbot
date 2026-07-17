@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 fetch_nse_tri.py — Download TRI (Total Return Index) data for NIFTY indices
-using the nsepython library (which pulls from niftyindices.com without
+using the official NIFTY Indices API. (which pulls from niftyindices.com without
 requiring a login).
 
 Covers indices not available on Yahoo Finance, plus additional broad/strategy
@@ -34,7 +34,7 @@ Indices fetched
 
   (* previously loaded — INSERT OR IGNORE will skip existing rows)
 
-Data is loaded into benchmark_returns (source = 'nsepython').
+Data is loaded into benchmark_returns (source = 'nifty_client').
 Run build_benchmark_daily_returns.py --append afterwards to
 propagate into benchmark_daily_returns.
 
@@ -51,7 +51,7 @@ import argparse
 import time
 from datetime import date, datetime, timedelta
 
-import nsepython
+from nifty_client import NiftyClient
 
 from db import DB_PATH, get_connection
 
@@ -113,7 +113,7 @@ def _anchor_date(conn, db_name: str) -> date | None:
     return date.fromisoformat(row[0]) if row[0] else None
 
 
-def fetch_index(db_name: str, nse_name: str,
+def fetch_index(client: NiftyClient,db_name: str, nse_name: str,
                 start: date, end: date,
                 conn, replace: bool = False,
                 dry_run: bool = False) -> dict:
@@ -123,7 +123,7 @@ def fetch_index(db_name: str, nse_name: str,
 
     for chunk_start, chunk_end in _date_chunks(start, end, CHUNK_DAYS):
         try:
-            df = nsepython.index_total_returns(
+            df = client.index_total_returns(
                 nse_name, _nse_date(chunk_start), _nse_date(chunk_end)
             )
         except Exception as e:
@@ -141,7 +141,7 @@ def fetch_index(db_name: str, nse_name: str,
             try:
                 iso_date  = _parse_nse_date(str(row["Date"]))
                 close_val = float(str(row["TotalReturnsIndex"]).replace(",", ""))
-                rows.append((db_name, iso_date, close_val, "nsepython"))
+                rows.append((db_name, iso_date, close_val, "niftyindices"))
             except (ValueError, KeyError):
                 continue
 
@@ -156,7 +156,7 @@ def fetch_index(db_name: str, nse_name: str,
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Fetch NIFTY TRI data via nsepython → benchmark_returns",
+        description="Fetch NIFTY TRI data via NiftyClient → benchmark_returns",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     parser.add_argument("--from",    dest="from_date", default=None,
@@ -175,7 +175,7 @@ def main() -> None:
 
     end   = date.fromisoformat(args.to_date)
     conn  = get_connection(args.db)
-
+    client = NiftyClient()
     print(f"Fetching NSE TRI data → {args.db}")
     print(f"Mode: {'DRY RUN' if args.dry_run else 'REPLACE' if args.replace else 'IGNORE duplicates'}\n")
 
@@ -198,8 +198,16 @@ def main() -> None:
             print(f"  {db_name:<43} already up to date")
             continue
 
-        stats = fetch_index(db_name, nse_name, start, end, conn,
-                            replace=args.replace, dry_run=args.dry_run)
+        stats = fetch_index(
+            client,
+            db_name,
+            nse_name,
+            start,
+            end,
+            conn,
+            replace=args.replace,
+            dry_run=args.dry_run,
+        )
 
         date_range = f"{start} → {end}"
         flag = "  (dry run)" if args.dry_run else ""

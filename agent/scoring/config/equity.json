@@ -1,0 +1,42 @@
+{
+    "manager_skill": {
+        "excellent": 4.5,
+        "good": 3.5,
+        "average": 2.5
+    },
+
+    "portfolio_quality": {
+
+        "excellent": {
+            "sharpe": 2.0,
+            "drawdown": 0.10
+        },
+
+        "good": {
+            "sharpe": 1.0,
+            "drawdown": 0.20
+        }
+    },
+
+    "cost_efficiency": {
+
+        "excellent": 1.0,
+
+        "good": 2.0
+
+    },
+
+    "consistency": {
+
+        "excellent": {
+            "sortino": 2.0,
+            "calmar": 2.0
+        },
+
+        "good": {
+            "sortino": 1.0,
+            "calmar": 1.0
+        }
+
+    }
+}
